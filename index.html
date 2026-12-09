@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scroll-Scrubbed Assembly — Parts to Bench</title>
+<meta name="description" content="A scroll-driven video demo: scroll down and the video scrubs forward and back — car chassis assembles into a car, a yacht, a handbag, a wooden bench. Source video is AI-generated (Doubao).">
+<style>
+  /* --- Config is in the <script> at the bottom; layout values below mirror it --- */
+  :root{
+    --ink:#f2f0ea;
+    --muted:rgba(242,240,234,.72);
+    --accent:#e8c26a;
+    --overlay:rgba(8,10,12,.55);
+    --p:0; /* normalized scroll progress 0..1, set by JS */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:auto}
+  body{
+    background:#0a0c0e;color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent)}
+  .wrap{max-width:72rem;margin:0 auto;padding:0 1.25rem}
+
+  /* ---------- Intro ---------- */
+  header.intro{padding:4.5rem 0 2.5rem}
+  header.intro h1{font-size:clamp(2rem,5.5vw,3.4rem);line-height:1.12;letter-spacing:-.02em;max-width:18ch}
+  header.intro p{color:var(--muted);max-width:56ch;margin-top:1rem;font-size:1.05rem}
+  .hint{margin-top:1.5rem;display:inline-flex;align-items:center;gap:.5rem;
+    border:1px solid rgba(242,240,234,.25);border-radius:999px;padding:.5rem 1rem;
+    font-size:.85rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .hint .arrow{display:inline-block;animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+
+  /* ---------- Scroll stage (skill: 300vh section, sticky viewport stage) ---------- */
+  .sequence{height:300vh;position:relative}
+  .stage{
+    position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;
+    background:#000;
+  }
+  .stage video{
+    position:absolute;inset:0;width:100%;height:100%;
+    object-fit:cover;object-position:50% 50%; /* focal point: assembly is centred */
+    display:block;background:#000;
+  }
+  .stage .scrim{
+    position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,0,0,.45),transparent 30%,transparent 62%,rgba(0,0,0,.62));
+  }
+  /* Copy layer: separate semantic HTML, never baked into frames */
+  .copy{position:absolute;inset:0;pointer-events:none;display:flex;align-items:flex-end}
+  .copy .inner{padding:0 1.25rem 6.5rem;max-width:72rem;width:100%;margin:0 auto}
+  .stop{display:none}
+  .stop.active{display:block;animation:rise .35s ease-out}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .stop .kicker{font-size:.8rem;letter-spacing:.22em;text-transform:uppercase;color:var(--accent)}
+  .stop h2{font-size:clamp(2.2rem,7vw,4rem);line-height:1.05;letter-spacing:-.02em;margin:.35rem 0 .4rem}
+  .stop p{color:var(--muted);max-width:44ch;font-size:1.05rem}
+  /* Progress readout */
+  .meter{position:absolute;left:0;right:0;bottom:0;padding:0 1.25rem 1.5rem;pointer-events:none}
+  .meter .row{max-width:72rem;margin:0 auto;display:flex;align-items:center;gap:1rem;
+    font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .meter .bar{flex:1;height:2px;background:rgba(242,240,234,.25);border-radius:2px;overflow:hidden}
+  .meter .bar i{display:block;height:100%;width:calc(var(--p)*100%);background:var(--accent)}
+  .meter .pct{min-width:3.5ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+  /* ---------- How it works + footer ---------- */
+  section.how{padding:5rem 0 3rem}
+  section.how h2{font-size:clamp(1.6rem,4vw,2.2rem);letter-spacing:-.01em}
+  section.how .lede{color:var(--muted);max-width:60ch;margin-top:.6rem}
+  ol.steps{list-style:none;margin-top:2.25rem;display:grid;gap:1rem;
+    grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+  ol.steps li{border:1px solid rgba(242,240,234,.16);border-radius:1rem;padding:1.25rem;
+    background:rgba(255,255,255,.03)}
+  ol.steps .n{font-size:.8rem;letter-spacing:.2em;color:var(--accent);text-transform:uppercase}
+  ol.steps h3{margin:.5rem 0 .35rem;font-size:1.05rem}
+  ol.steps p{color:var(--muted);font-size:.95rem}
+  ol.steps code{font-size:.85em;background:rgba(255,255,255,.08);padding:.1em .35em;border-radius:.3em}
+  /* Text list of the same five states (accessible alternative to the visual sequence) */
+  .states{margin-top:2.5rem;border-top:1px solid rgba(242,240,234,.14);padding-top:1.5rem}
+  .states h3{font-size:.85rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .states ul{list-style:none;margin-top:.75rem;display:flex;flex-wrap:wrap;gap:.5rem}
+  .states li{border:1px solid rgba(242,240,234,.22);border-radius:999px;padding:.35rem .9rem;font-size:.9rem}
+  footer{border-top:1px solid rgba(242,240,234,.14);padding:2rem 0 3rem;color:var(--muted);font-size:.9rem}
+  footer p+p{margin-top:.5rem}
+
+  /* ---------- Reduced motion: no pinning, final frame, normal flow ---------- */
+  @media (prefers-reduced-motion: reduce){
+    .sequence{height:auto}
+    .stage{position:static;height:auto;aspect-ratio:16/9}
+    .hint .arrow{animation:none}
+    .stop{animation:none}
+    .meter{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header class="intro">
+  <div class="wrap">
+    <h1>Scroll to build it.</h1>
+    <p>One 10-second video, driven by your scroll position — not autoplay. Scroll down and a car chassis assembles into a car, then reshapes into a yacht, a leather handbag, and a wooden bench. Scroll back up and it reverses, frame by frame.</p>
+    <span class="hint"><span class="arrow">↓</span> Scroll down — the video follows you</span>
+  </div>
+</header>
+
+<!-- ============ Scroll-scrubbed sequence: 300vh, sticky stage ============ -->
+<section class="sequence" id="sequence" aria-label="Scroll-controlled video: parts assemble into a car, yacht, handbag and bench">
+  <div class="stage" id="stage">
+    <video id="scrubVideo" src="scroll.mp4" poster="poster.jpg"
+           preload="metadata" muted playsinline
+           aria-label="Video of a car chassis assembling into a car, then a yacht, a leather handbag and a wooden bench"></video>
+    <div class="scrim" aria-hidden="true"></div>
+
+    <div class="copy" aria-live="polite">
+      <div class="inner">
+        <div class="stop" data-from="0" data-to="0.30">
+          <div class="kicker">0% · Parts</div>
+          <h2>Parts</h2>
+          <p>A chassis, scattered fragments. Keep scrolling to build.</p>
+        </div>
+        <div class="stop" data-from="0.30" data-to="0.55">
+          <div class="kicker">30% · Assembled</div>
+          <h2>Assembled</h2>
+          <p>The parts become a car.</p>
+        </div>
+        <div class="stop" data-from="0.55" data-to="0.75">
+          <div class="kicker">55% · Yacht</div>
+          <h2>Yacht</h2>
+          <p>The car reshapes into a yacht.</p>
+        </div>
+        <div class="stop" data-from="0.75" data-to="0.90">
+          <div class="kicker">75% · Handbag</div>
+          <h2>Handbag</h2>
+          <p>Then a leather handbag.</p>
+        </div>
+        <div class="stop" data-from="0.90" data-to="1.01">
+          <div class="kicker">90% · Bench</div>
+          <h2>Bench</h2>
+          <p>Finished: a wooden bench.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="meter" aria-hidden="true">
+      <div class="row">
+        <span>Scroll</span>
+        <span class="bar"><i></i></span>
+        <span class="pct" id="pct">0%</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ How it works ============ -->
+<section class="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lede">No autoplay, no timeline. Native scroll position is the single source of truth — the same scroll position always shows the same frame, in either direction.</p>
+    <ol class="steps">
+      <li>
+        <div class="n">Step 1</div>
+        <h3>Generate the video</h3>
+        <p>One continuous 10-second clip that walks through every state in order: parts → car → yacht → handbag → bench.</p>
+      </li>
+      <li>
+        <div class="n">Step 2</div>
+        <h3>Re-encode GOP&nbsp;1</h3>
+        <p><code>ffmpeg -vf scale=960:-1 -vcodec libx264 -crf 20 -g 1</code> — every frame becomes a keyframe, so seeking to any time is instant and exact.</p>
+      </li>
+      <li>
+        <div class="n">Step 3</div>
+        <h3>Sticky stage + normalized progress</h3>
+        <p>A 300vh section holds a sticky full-viewport stage. Progress is <code>(scroll − sectionTop) / (sectionHeight − viewportHeight)</code>, clamped 0–1, and drives <code>video.currentTime</code>.</p>
+      </li>
+      <li>
+        <div class="n">Step 4</div>
+        <h3>Verify forward &amp; reverse</h3>
+        <p>Scroll down, scroll back up, flick fast, resize mid-scroll. The frame must match the scroll position every time — no easing, no drift.</p>
+      </li>
+    </ol>
+
+    <div class="states">
+      <h3>The same five states, as text</h3>
+      <ul>
+        <li>0% — Parts (chassis / fragments)</li>
+        <li>30% — Assembled (the car)</li>
+        <li>55% — Yacht</li>
+        <li>75% — Handbag</li>
+        <li>90% — Bench / finished</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>Source video: AI-generated (Doubao). The “豆包AI生成” watermark is visible in the frames — this demo does not claim the footage is original. It is used here only to demonstrate the scroll-scrub technique.</p>
+    <p>Demo: dependency-free — no GSAP, no libraries. Video re-encoded to 960×540, GOP&nbsp;1, for frame-accurate scrubbing.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  /* --- Sequence config (skill: expose tuning as config, no magic numbers in handlers) --- */
+  var CONFIG = {
+    scrollVh: 300,          // section height in vh
+    frameCount: 241,        // 10.04s @ 24fps
+    posterFrame: 0,
+    reducedMotionFrame: 240,// last frame
+    seekEpsilon: 0.01       // seconds; skip seeks smaller than this
+  };
+
+  var section  = document.getElementById("sequence");
+  var video    = document.getElementById("scrubVideo");
+  var pctEl    = document.getElementById("pct");
+  var stops    = Array.prototype.slice.call(document.querySelectorAll(".stop"));
+  var root     = document.documentElement;
+
+  var reduced  = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var duration = NaN;
+  var pending  = false;     // a render is scheduled in rAF
+  var inView   = true;      // section is on screen
+  var lastTime = -1;        // last currentTime we set (avoid redundant seeks)
+
+  /* Normalized progress: 0 at section top reaching viewport top, 1 at section bottom. */
+  function progress(){
+    var sectionTop    = section.getBoundingClientRect().top + window.scrollY;
+    var sectionHeight = section.offsetHeight;
+    var range         = sectionHeight - window.innerHeight;
+    if (range <= 0) return 0;
+    var p = (window.scrollY - sectionTop) / range;
+    return Math.min(1, Math.max(0, p));
+  }
+
+  function showStop(p){
+    var active = null;
+    for (var i = 0; i < stops.length; i++){
+      var from = parseFloat(stops[i].getAttribute("data-from"));
+      var to   = parseFloat(stops[i].getAttribute("data-to"));
+      if (p >= from && p < to){ active = stops[i]; break; }
+    }
+    if (!active) active = stops[stops.length - 1];
+    stops.forEach(function(s){ s.classList.toggle("active", s === active); });
+  }
+
+  function render(){
+    pending = false;
+    if (!inView || document.hidden) return;
+    var p = progress();
+    root.style.setProperty("--p", p.toFixed(4));
+    pctEl.textContent = Math.round(p * 100) + "%";
+    showStop(p);
+    if (!isNaN(duration) && duration > 0){
+      var target = p * duration;
+      /* Clamp to the last frame so the end state is reachable. */
+      target = Math.min(target, duration - 1 / 24);
+      if (Math.abs(target - lastTime) > CONFIG.seekEpsilon){
+        lastTime = target;
+        video.currentTime = target;   // forward AND backward — one write per frame
+      }
+    }
+  }
+
+  function schedule(){
+    if (!pending){ pending = true; requestAnimationFrame(render); }
+  }
+
+  function refresh(){
+    /* Re-measure after layout settles (fonts, poster, resize). */
+    schedule();
+  }
+
+  if (reduced){
+    /* Reduced motion: no pinning/scrubbing (CSS handles layout); show final frame once. */
+    video.addEventListener("loadedmetadata", function(){
+      video.currentTime = Math.max(0, video.duration - 1 / 24);
+    }, { once:true });
+    showStop(1);
+    pctEl.textContent = "100%";
+    return;
+  }
+
+  video.addEventListener("loadedmetadata", function(){
+    duration = video.duration;
+    video.currentTime = CONFIG.posterFrame;   // poster/first frame before scrubbing
+    lastTime = 0;
+    render();
+  });
+
+  /* Pause decoding/rendering while the section is offscreen (skill: media safety). */
+  if ("IntersectionObserver" in window){
+    new IntersectionObserver(function(entries){
+      inView = entries[0].isIntersecting;
+      if (inView) schedule();
+    }, { rootMargin: "100px" }).observe(section);
+  }
+
+  window.addEventListener("scroll", schedule, { passive:true });
+  window.addEventListener("resize", refresh);
+  window.addEventListener("orientationchange", refresh);
+  document.addEventListener("visibilitychange", function(){ if (!document.hidden) schedule(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refresh);
+
+  /* First paint: poster is visible via the poster attribute; render once ready. */
+  schedule();
+})();
+</script>
+</body>
+</html>
